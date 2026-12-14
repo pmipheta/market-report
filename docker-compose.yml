@@ -5,7 +5,7 @@ services:
     image: ghcr.io/pmipheta/market-report:${IMAGE_TAG:-latest}
     container_name: market-report
     restart: unless-stopped
-    command: ["python", "-m", "app", "--schedule"]
+    command: ["--schedule"]
     env_file:
       - .env
     environment:
