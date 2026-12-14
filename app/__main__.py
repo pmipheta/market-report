@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from datetime import datetime, timezone
 
-from . import analyze, calendar_us, deliver, market, news, report, state
+from . import analyze, calendar_us, deliver, market, metrics_server, news, report, state
 from .config import ConfigError, Settings, load_settings
 from .logging_setup import setup_logging
 
 log = logging.getLogger("market-report")
+
+STATS: dict = {"last_run": 0.0, "last_success": 0.0, "last_ok": False, "next_run": 0.0}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -39,6 +42,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def run_once(args: argparse.Namespace, settings: Settings) -> int:
     """Run the report once (this is what the scheduler calls every morning)."""
     now = datetime.now(timezone.utc)
+    STATS["last_run"] = now.timestamp()
+    STATS["last_ok"] = False
     stage = "startup"
 
     try:
@@ -49,6 +54,7 @@ def run_once(args: argparse.Namespace, settings: Settings) -> int:
                 "market-report: test email",
                 f"Test email sent at {now:%Y-%m-%d %H:%M} UTC.",
             )
+            STATS["last_ok"] = True
             return 0
 
         stage = "market-data"
@@ -70,10 +76,12 @@ def run_once(args: argparse.Namespace, settings: Settings) -> int:
             log.info("calendar check: %s", reason)
             if not send:
                 log.info("nothing to send today")
+                STATS["last_ok"] = True
                 return 0
 
             if state.already_sent(snapshot.data_date.isoformat()):
                 log.info("report for %s was already sent; skipping", snapshot.data_date)
+                STATS["last_ok"] = True
                 return 0
 
         stage = "news"
@@ -96,6 +104,7 @@ def run_once(args: argparse.Namespace, settings: Settings) -> int:
             print()
             print(body)
             log.info("dry run: report printed, nothing sent")
+            STATS["last_ok"] = True
             return 0
 
         stage = "email"
@@ -103,6 +112,8 @@ def run_once(args: argparse.Namespace, settings: Settings) -> int:
 
         stage = "state"
         state.mark_sent(snapshot.data_date.isoformat(), now)
+        STATS["last_success"] = now.timestamp()
+        STATS["last_ok"] = True
         log.info("done: report for %s sent", snapshot.data_date)
         return 0
 
@@ -117,10 +128,18 @@ def run(args: argparse.Namespace) -> int:
     settings = load_settings()
     setup_logging(settings.log_level)
 
+    metrics_server.start_metrics_server(
+        int(os.getenv("METRICS_PORT", "9101")),
+        lambda: STATS,
+    )
+
     if args.schedule:
         from .scheduler import run_forever
 
-        run_forever(lambda: run_once(args, settings))
+        run_forever(
+            lambda: run_once(args, settings),
+            on_next=lambda target: STATS.update(next_run=target.timestamp()),
+        )
         return 0
 
     return run_once(args, settings)

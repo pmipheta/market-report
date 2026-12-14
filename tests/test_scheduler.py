@@ -126,3 +126,25 @@ def test_run_forever_survives_a_failing_run():
     assert len(runs) == 2
     assert runs[0] == datetime(2026, 12, 15, 7, 0, tzinfo=ICT)
     assert runs[1] == datetime(2026, 12, 16, 7, 0, tzinfo=ICT)
+
+
+def test_run_forever_reports_the_next_scheduled_time():
+    clock = {"now": datetime(2026, 12, 15, 6, 0, tzinfo=ICT)}
+    seen: list[datetime] = []
+
+    def job():
+        raise _Stop()
+
+    def sleep_fn(seconds: float):
+        clock["now"] += timedelta(seconds=seconds)
+
+    with pytest.raises(_Stop):
+        scheduler.run_forever(
+            job,
+            now_fn=lambda: clock["now"],
+            sleep_fn=sleep_fn,
+            catch_up=False,
+            on_next=seen.append,
+        )
+
+    assert seen == [datetime(2026, 12, 15, 7, 0, tzinfo=ICT)]

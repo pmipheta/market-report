@@ -67,6 +67,7 @@ def run_forever(
     sleep_fn: Callable[[float], None] = time.sleep,
     *,
     catch_up: bool = True,
+    on_next: Callable[[datetime], None] | None = None,
 ) -> None:
     """Run `job` at 07:00 Asia/Bangkok, Tuesday to Saturday, forever."""
     now_fn = now_fn or (lambda: datetime.now(timezone.utc))
@@ -78,5 +79,7 @@ def run_forever(
     while True:
         target = next_run_at(now_fn())
         log.info("next scheduled run: %s", target.isoformat())
+        if on_next is not None:
+            on_next(target)
         _wait_until(target, now_fn, sleep_fn)
         _safe_run(job)
