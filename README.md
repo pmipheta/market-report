@@ -17,6 +17,10 @@ report never gives buy/sell advice.
 
 ## Sample output
 
+The report itself is produced in Thai and English as shown below: the
+market-data labels and movement lines are in Thai, while the section headings,
+interpretation and disclaimer are in English.
+
 ```
 US Market Report — 2026-12-15 07:00 ICT
 ข้อมูลตลาด: 2026-12-14 (US close)
@@ -143,6 +147,8 @@ command: ["python", "-m", "app", "--schedule"]
 - `restart: unless-stopped` keeps it alive across reboots.
 - If the container restarts between 07:00 and 12:00 on a scheduled day, it runs
   a catch-up pass (which still honours the calendar and duplicate checks).
+- Prometheus metrics are served on `:9101` at `GET /metrics` without
+  authentication.
 
 ## Operations
 
