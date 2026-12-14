@@ -17,20 +17,20 @@ report never gives buy/sell advice.
 
 ## Sample output
 
-The report itself is produced in Thai and English as shown below: the
-market-data labels and movement lines are in Thai, while the section headings,
-interpretation and disclaimer are in English.
+The sample below shows the report in English. The live email localises two
+lines to Thai (the market-data label and the movement/volatility lines); the
+structure and the rest of the content are identical.
 
 ```
 US Market Report — 2026-12-15 07:00 ICT
-ข้อมูลตลาด: 2026-12-14 (US close)
+Market data: 2026-12-14 (US close)
 
 FACTS
-S&P 500: ลง 0.63% (close 7,021.55)
-ความผันผวน 20 วัน: 27.84% (percentile 96)
+S&P 500: down 0.63% (close 7,021.55)
+20-day volatility: 27.84% (percentile 96)
 VIX: 24.50 (+5.38%)
 
-INTERPRETATION — likely causes (English)
+INTERPRETATION — likely causes
 1. Reports of tanker incidents in the Strait of Hormuz point to supply-route
    risk, a plausible driver of equity weakness.
    Source: Reuters, 2026-12-14 — Five tankers ablaze in Strait of Hormuz...
