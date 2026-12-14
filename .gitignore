@@ -1,0 +1,12 @@
+# .env / secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime output
+logs/
+state/

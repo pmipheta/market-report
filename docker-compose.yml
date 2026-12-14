@@ -1,0 +1,26 @@
+name: market-report
+
+services:
+  app:
+    image: ghcr.io/pmipheta/market-report:${IMAGE_TAG:-latest}
+    container_name: market-report
+    restart: unless-stopped
+    command: ["python", "-m", "app", "--schedule"]
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Bangkok
+    volumes:
+      - ./logs:/app/logs
+      - ./state:/app/state
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
