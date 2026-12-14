@@ -118,3 +118,82 @@ def test_analyze_without_news_skips_model(monkeypatch):
 
     assert result.no_clear_cause is True
     assert result.causes == []
+
+
+class _FakeResponse:
+    def __init__(self, status_code: int, payload: dict | None = None):
+        self.status_code = status_code
+        self._payload = payload or {}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise analyze.requests.HTTPError(f"HTTP {self.status_code}")
+
+    def json(self):
+        return self._payload
+
+
+def test_call_model_retries_on_server_error(monkeypatch):
+    calls = {"count": 0}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return _FakeResponse(503)
+        return _FakeResponse(200, {"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr(analyze.requests, "post", fake_post)
+    monkeypatch.setattr(analyze.time, "sleep", lambda _seconds: None)
+
+    assert analyze._call_model(SETTINGS, [], "session-1") == "ok"
+    assert calls["count"] == 2
+
+
+def test_call_model_gives_up_after_three_attempts(monkeypatch):
+    calls = {"count": 0}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls["count"] += 1
+        return _FakeResponse(500)
+
+    monkeypatch.setattr(analyze.requests, "post", fake_post)
+    monkeypatch.setattr(analyze.time, "sleep", lambda _seconds: None)
+
+    with pytest.raises(AnalysisError, match="3 attempts"):
+        analyze._call_model(SETTINGS, [], "session-2")
+
+    assert calls["count"] == 3
+
+
+def test_call_model_sends_json_mode_and_session_header(monkeypatch):
+    captured: dict = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured.update(url=url, headers=headers, body=json, timeout=timeout)
+        return _FakeResponse(200, {"choices": [{"message": {"content": "{}"}}]})
+
+    monkeypatch.setattr(analyze.requests, "post", fake_post)
+
+    analyze._call_model(SETTINGS, [{"role": "user", "content": "hi"}], "sess-abc")
+
+    assert captured["url"] == "https://example.com/v1/chat/completions"
+    assert captured["headers"]["x-opencode-session"] == "sess-abc"
+    assert captured["headers"]["Authorization"] == "Bearer x"
+    assert captured["body"]["model"] == "test-model"
+    assert captured["body"]["response_format"] == {"type": "json_object"}
+    assert captured["timeout"] == analyze.REQUEST_TIMEOUT
+
+
+def test_analyze_retries_when_model_output_is_not_json(monkeypatch):
+    calls = {"count": 0}
+
+    def not_json(settings, messages, session_id):
+        calls["count"] += 1
+        return "I think the market fell because of news."
+
+    monkeypatch.setattr(analyze, "_call_model", not_json)
+
+    with pytest.raises(AnalysisError):
+        analyze.analyze(SNAPSHOT, ITEMS, SETTINGS)
+
+    assert calls["count"] == analyze.MAX_ATTEMPTS

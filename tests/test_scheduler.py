@@ -37,7 +37,8 @@ def test_next_run_skips_sunday_and_monday():
 def test_next_run_accepts_utc_input():
     now = datetime(2026, 12, 15, 0, 0, tzinfo=ZoneInfo("UTC"))  # 07:00 ICT Tuesday
 
-    assert scheduler.next_run_at(now) == datetime(2026, 12, 15, 7, 0, tzinfo=ICT)
+    # Exactly at the scheduled time means "next occurrence", i.e. tomorrow.
+    assert scheduler.next_run_at(now) == datetime(2026, 12, 16, 7, 0, tzinfo=ICT)
 
 
 def test_should_catch_up_window():
@@ -85,3 +86,43 @@ def test_run_forever_catch_up_on_late_start():
         )
 
     assert runs == [datetime(2026, 12, 15, 8, 30, tzinfo=ICT)]
+
+
+def test_wait_until_sleeps_in_bounded_chunks():
+    from app.scheduler import _wait_until
+
+    clock = {"now": datetime(2026, 12, 15, 6, 0, tzinfo=ICT)}
+    target = datetime(2026, 12, 15, 7, 0, tzinfo=ICT)
+    chunks: list[float] = []
+
+    def sleep_fn(seconds: float):
+        chunks.append(seconds)
+        clock["now"] += timedelta(seconds=seconds)
+
+    _wait_until(target, lambda: clock["now"], sleep_fn)
+
+    assert clock["now"] == target
+    assert sum(chunks) == 3600
+    assert all(chunk <= scheduler.MAX_SLEEP_SECONDS for chunk in chunks)
+    assert len(chunks) >= 60  # 3600s in <=60s chunks
+
+
+def test_run_forever_survives_a_failing_run():
+    clock = {"now": datetime(2026, 12, 15, 6, 0, tzinfo=ICT)}
+    runs: list[datetime] = []
+
+    def job():
+        runs.append(clock["now"])
+        if len(runs) == 1:
+            raise RuntimeError("boom")
+        raise _Stop()
+
+    def sleep_fn(seconds: float):
+        clock["now"] += timedelta(seconds=seconds)
+
+    with pytest.raises(_Stop):
+        scheduler.run_forever(job, now_fn=lambda: clock["now"], sleep_fn=sleep_fn, catch_up=False)
+
+    assert len(runs) == 2
+    assert runs[0] == datetime(2026, 12, 15, 7, 0, tzinfo=ICT)
+    assert runs[1] == datetime(2026, 12, 16, 7, 0, tzinfo=ICT)

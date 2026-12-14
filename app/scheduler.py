@@ -25,7 +25,7 @@ def next_run_at(
     """Return the next scheduled run time (timezone-aware, Asia/Bangkok)."""
     local = now.astimezone(ICT)
     candidate = local.replace(hour=hour, minute=0, second=0, microsecond=0)
-    if candidate < local:
+    if candidate <= local:
         candidate += timedelta(days=1)
     while candidate.weekday() not in weekdays:
         candidate += timedelta(days=1)

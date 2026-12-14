@@ -50,3 +50,36 @@ def test_snapshot_computes_change_and_volatility():
 def test_snapshot_rejects_empty_frame():
     with pytest.raises(ValueError):
         snapshot_from_frames(pd.DataFrame(), pd.DataFrame({"Close": [1.0]}))
+
+
+def test_snapshot_negative_change_is_reported():
+    sp = _frame([100.0 - i for i in range(30)])
+    vix = _frame([20.0 + 0.1 * i for i in range(30)])
+
+    snapshot = snapshot_from_frames(sp, vix)
+
+    assert snapshot.sp500_change_pct < 0
+    assert snapshot.sp500_change_pct == pytest.approx(-1.0 / 72.0 * 100, rel=1e-3)
+
+
+def test_snapshot_requires_at_least_two_prices():
+    sp = _frame([100.0])
+    vix = _frame([20.0, 21.0])
+
+    with pytest.raises(ValueError):
+        snapshot_from_frames(sp, vix)
+
+
+def test_volatility_requires_enough_history():
+    with pytest.raises(ValueError):
+        compute_volatility(pd.Series([100.0, 101.0]))
+
+
+def test_volatility_percentile_is_bounded():
+    rng = np.random.default_rng(3)
+    closes = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 400)))
+
+    vol, percentile = compute_volatility(pd.Series(closes))
+
+    assert vol > 0
+    assert 0.0 <= percentile <= 100.0
